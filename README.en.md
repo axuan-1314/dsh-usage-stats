@@ -1,0 +1,141 @@
+# dsh-usage-stats
+
+[简体中文](README.md) | **English**
+
+[![CI](https://github.com/axuan-1314/dsh-usage-stats/actions/workflows/ci.yml/badge.svg)](https://github.com/axuan-1314/dsh-usage-stats/actions/workflows/ci.yml)
+[![version](https://img.shields.io/github/v/tag/axuan-1314/dsh-usage-stats?label=version)](https://github.com/axuan-1314/dsh-usage-stats/tags)
+[![license](https://img.shields.io/github/license/axuan-1314/dsh-usage-stats?label=license)](https://github.com/axuan-1314/dsh-usage-stats/blob/master/LICENSE)
+
+A **Usage Statistics** plugin for the DeepSeek Harness (DSH) desktop settings page. It shows token usage with a **five-cell lifetime summary bar, a 52-week heatmap, trend lines, and a model-usage donut chart**. All data stays on your machine: zero uploads, zero runtime dependencies.
+
+> [!NOTE]
+> This is an unofficial community plugin and is not affiliated with DeepSeek. It only reads local session data and serves statistics on the loopback interface; data is stored under `~/.dsh/usage-stats/`.
+
+- **Current version**: 0.2.0 (see [CHANGELOG.md](CHANGELOG.md))
+- **Host compatibility**: DSH 0.2.0-rc.2 (web / headless / desktop profiles; the panel UI renders on web / desktop)
+- **Requirements**: host Node >= 22.15 (historical backfill relies on `node:zlib` zstd decompression); **zero runtime dependencies** (no `npm install`)
+- **Data & network**: `~/.dsh/usage-stats/`; loopback only, no telemetry, zero uploads
+- **License**: MIT (see [LICENSE](LICENSE)) · Spec: [SPEC.md](SPEC.md) · Roadmap: [ROADMAP.md](ROADMAP.md)
+
+## Features
+
+- **Five-cell lifetime summary bar**: total tokens / peak single-day tokens / longest chat duration / current streak / longest streak, with compact numbers and exact values on hover.
+- **52-week token heatmap**: GitHub-style grid with **Daily / Weekly / Cumulative** modes; hover or keyboard cursor shows day/week details.
+- **Trend line**: **Today / Last 7 days / Last 30 days** (default Last 30 days), one line per model, clickable legend to hide/restore lines.
+- **Model usage donut chart**: share and tokens per model for the selected range; models beyond the top 6 are merged into "Other models".
+- **Historical session backfill**: automatically backfills all historical sessions on first load (multi-frame zstd decompression, fork-prefix dedup), incremental and idempotent; the footer "Backfill history" button runs it on demand with live progress.
+- **Live updates**: light refresh every 60 seconds while the panel is open; the footer shows "Updated at HH:MM" with a manual Refresh button.
+- **Keyboard access & themes**: the heatmap and trend line each use a single Tab stop (arrow keys / Home / End move the cursor); light/dark themes follow DSH.
+- **Resilience**: loading / no data / failed states; per-card retry on partial failure; a second DSH instance degrades to a read-only mirror.
+
+See [SPEC.md](SPEC.md) for interaction details and data formats.
+
+## Install and upgrade
+
+### Install
+
+Pick one of the two channels (no `npm install` needed):
+
+**1. GitHub tag tarball (recommended)**
+
+```bash
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.0.tar.gz
+# --profile may be web / headless / desktop
+```
+
+**2. Local clone (development / self-use)**
+
+```bash
+git clone https://github.com/axuan-1314/dsh-usage-stats.git
+dsh plugin --profile desktop add <path-to-local-clone>
+```
+
+Verify the entry with `dsh --profile desktop --dump-config`. The plugin ships its own `cordis.patch.yml`, which takes effect automatically once loaded.
+
+> After editing code or upgrading: the web profile reloads via HMR; desktop / headless need a restart. A local clone is linked with `link:`, so source edits need no reinstall.
+
+### Upgrade
+
+DSH plugins do not auto-update. To upgrade, re-run the install command with the new tag:
+
+```bash
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.0.tar.gz
+```
+
+Statistics live outside the plugin package (`~/.dsh/usage-stats/`), so upgrading, uninstalling, or reinstalling never deletes existing data.
+
+### Verification
+
+1. Restart DSH and open Settings — a "Usage Statistics" section appears;
+2. On first load, historical sessions are backfilled in the background, so the panel may show "No usage data yet" for a while (a large history may take a few minutes);
+3. Click "Backfill history" in the footer to follow progress ("Backfilling… scanned X/Y sessions"); the panel auto-refreshes when it finishes;
+4. Once the summary bar and heatmap show data, the plugin is active; you can also query `GET /api/dsh-usage-stats/summary` on loopback.
+
+## Data & privacy
+
+- **Storage**: `~/.dsh/usage-stats/`, configurable via `storageRoot`; sessions default to `~/.dsh/sessions/`, configurable via `sessionsRoot`.
+- **Files**: `records-YYYY-MM.jsonl` (monthly incremental ledger, single source of truth), `daily/YYYY-MM-DD.json` (daily aggregate cache, rebuildable from the ledger), `backfill-marker.json` (backfill cursor), `lock` (single-writer lock).
+- **Network**: the only path is the kernel webServer same-origin reverse proxy on loopback; read routes allow GET/HEAD only, and only `/backfill` accepts POST; no telemetry, zero uploads.
+- **Token definitions**: sum of four buckets (uncachedInput + output + cacheRead + cacheWrite); the fold semantics match the official tokenUsage projection and reconcile with the official trajectory "usage" tab.
+- **Config keys**: `enabled` (default `true`), `storageRoot`, `sessionsRoot`; unknown keys are rejected with an error.
+
+## Rollback & uninstall
+
+1. **Disable**: set `enabled` to `false` in the profile's `cordis.patch.yml` (or bundle patch). The web profile applies it via HMR; desktop / headless need a restart.
+2. **Uninstall**: `dsh plugin --profile desktop remove dsh-usage-stats`.
+3. **Clear data**: delete `~/.dsh/usage-stats/`; the next load backfills again.
+
+## FAQ
+
+**Where does the data come from?**
+The live path subscribes to the host `session/event` stream and writes net increments using the official tokenUsage fold semantics; the historical path backfills session files under `~/.dsh/sessions/` (multi-frame zstd decompression, fork prefixes trimmed to avoid double counting). Both share one state machine and cursor, so nothing is counted twice.
+
+**Will restarting or upgrading recompute or double-count?**
+No. The ledger is the single source of truth; backfill only adds increments after each session's cursor, and unchanged sessions are skipped without decompression.
+
+**Why does the panel show "No usage data yet" first?**
+The first load backfills history in the background. Once it finishes, the panel updates within 60 seconds; you can also click Refresh or watch the backfill progress in the footer.
+
+**Does it freeze the UI?**
+Backfill runs asynchronously in shards without blocking the host. While the panel is open it sends only a few light requests every 60 seconds, and the heatmap refreshes only when data or the date changes. A large first-time backfill may take a few minutes, but the app stays usable.
+
+**What happens with two DSH instances open?**
+A single-writer lock ensures only one instance collects; the other is a read-only mirror whose panel still works, and it takes over automatically once the lock is free.
+
+**How do I clear statistics?**
+Quit DSH and delete `~/.dsh/usage-stats/`.
+
+## Known limitations
+
+- Live fold slots are kept in memory and lost on restart; a replacement window spanning a restart can very rarely double-count.
+- Backfill model attribution depends on an in-session `request/header`; missing headers are recorded as unknown.
+- Longest chat duration is computed from per-(session, day) ranges, so multi-day sessions are truncated per day (an approximation).
+- A few historical sessions with a cursor but no mtime are decompressed on every load (about 0.7–4 seconds).
+- Multi-frame zstd boundaries are located by magic-number scanning; frames that fail to decompress are skipped and counted.
+- The heatmap covers the latest 52 calendar weeks; older usage only counts toward full-period metrics such as the summary bar.
+- Weekly / cumulative heatmap hover cards use the week's last date (Saturday) and the week total.
+- The trend hover card lists at most 8 model rows, noting "and N more models not listed".
+
+## Development & testing
+
+Requires Node.js >= 22.15.
+
+```bash
+npm test       # node --test: all unit and integration tests
+npm run check  # syntax check for the five lib files
+```
+
+- Code layout: `lib/index.js` (host wiring and backfill), `lib/fold.js` (fold state machine), `lib/store.js` (persistence and single-writer lock), `lib/aggregate.js` (pure aggregation), `lib/client.js` (settings-page UI).
+- API: `GET /api/dsh-usage-stats/summary`, `/heatmap?days=` (default 366, 0 = all), `/trend?days=1|7|30`, `/models?days=7|30`, `/backfill/status`; `POST /backfill` (202 accept-style).
+- Debug log: set `DSH_USAGE_STATS_DEBUG=1` to print to stderr.
+- See [SPEC.md](SPEC.md) for implementation details and boundaries.
+
+## Documentation
+
+- [SPEC.md](SPEC.md): technical specification and data formats
+- [CHANGELOG.md](CHANGELOG.md): release history
+- [ROADMAP.md](ROADMAP.md): roadmap and design trade-offs
+
+## License
+
+[MIT](LICENSE)

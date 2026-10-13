@@ -1,0 +1,36 @@
+# 依赖与产物
+node_modules/
+*.tgz
+
+# 日志
+*.log
+*.log.*
+
+# 本地配置与密钥
+.env
+.env.*
+*.local
+*.local.yml
+cordis.local.patch.yml
+secrets.json
+*.pem
+*.key
+
+# 本地数据与中间产物
+data/
+memory/
+backups/
+*.jsonl
+settings.json
+design.html
+usage-stats/
+
+# 图片：默认忽略，仅允许提交 docs/screenshots/ 下的截图
+*.png
+!docs/screenshots/*.png
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

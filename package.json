@@ -1,0 +1,61 @@
+{
+  "name": "dsh-usage-stats",
+  "version": "0.2.0",
+  "private": true,
+  "description": "DeepSeek Harness 桌面版设置页「使用统计」插件：Token 摘要、52 周热力图、趋势折线与模型占比；全本地存储，零上传、零运行时依赖。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/fold.js",
+    "lib/store.js",
+    "lib/aggregate.js",
+    "lib/client.js",
+    "cordis.patch.yml"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "check": "node --check lib/client.js && node --check lib/index.js && node --check lib/fold.js && node --check lib/store.js && node --check lib/aggregate.js"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "usage-stats"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axuan-1314/dsh-usage-stats.git"
+  },
+  "homepage": "https://github.com/axuan-1314/dsh-usage-stats#readme",
+  "bugs": {
+    "url": "https://github.com/axuan-1314/dsh-usage-stats/issues"
+  },
+  "author": "axuan-1314",
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "dependencies": {},
+  "dsh": {
+    "bundle": {
+      "patch": "cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ],
+      "platform": "web"
+    }
+  }
+}

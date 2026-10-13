@@ -1,0 +1,12 @@
+# dsh-usage-stats —— 「使用统计」插件配置。
+# 宿主侧（lib/index.js）：订阅 session/event 采集 Token 用量，按官方 tokenUsage 投影
+# 语义折叠为增量，写入 ~/.dsh/usage-stats/，并经内核
+# webServer 注册 loopback 只读 GET 路由（summary / heatmap / trend / models /
+# backfill/status）与 POST /backfill。
+# 客户端（lib/client.js）：注册 settings.section order 13「使用统计」分区，通过同源 API
+# 渲染摘要条、热力图、趋势折线与模型环形图。
+# 停用：删除插件，或在 patch 中设置 enabled: false；数据目录位于插件包之外，可整体删除。
+- insert:
+    - id: dsh-usage-stats
+      name: dsh-usage-stats
+      config: {}
