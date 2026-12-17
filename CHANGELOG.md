@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，变更记录格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.2] - 2026-12-17
+
+文档与元数据整理，无行为变化。
+
+### 新增
+- 版本与文档一致性测试：校验 `package.json`、CHANGELOG、README 与 LICENSE 的版本号、链接和文件引用。
+
+### 变更
+- 统一中英文 README、技术规格与路线图的表述，移除过程性描述与口语化措辞。
+- `cordis.patch.yml` 注释中的数据目录更新为 `$DSH_HOME/usage-stats/`（缺省 `~/.dsh/usage-stats/`）。
+- 规范化源码与测试注释；CI 增加 `npm pack --dry-run` 检查。
+
 ## [0.2.1] - 2026-12-17
 
 ### 修复
@@ -119,5 +131,6 @@
 - **只读 API**：摘要 / 热力图 / 趋势 / 模型四条 GET 走内核 webServer 同源反代，另有 `POST /backfill`；未取得写锁的实例降级为只读镜像，API 照常、采集与回填不写盘。
 - 三态（加载中 / 暂无使用数据 / 加载失败）与单路降级重试。
 
+[0.2.2]: https://github.com/axuan-1314/dsh-usage-stats/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/axuan-1314/dsh-usage-stats/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/axuan-1314/dsh-usage-stats/releases/tag/v0.2.0

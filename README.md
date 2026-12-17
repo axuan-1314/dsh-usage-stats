@@ -11,7 +11,7 @@ DeepSeek Harness（DSH）桌面版设置页的「使用统计」插件：用**�
 > [!NOTE]
 > 非 DeepSeek 官方插件，与 DeepSeek 官方无关。插件只读取本机会话数据，并在本机回环地址提供统计接口；数据默认写入 `$DSH_HOME/usage-stats/`（未设置 `DSH_HOME` 时为 `~/.dsh/usage-stats/`）。
 
-- **当前版本**：0.2.1（见 [CHANGELOG.md](CHANGELOG.md)）
+- **当前版本**：0.2.2（见 [CHANGELOG.md](CHANGELOG.md)）
 - **适配宿主**：DSH 0.2.0-rc.2（web / headless / desktop；面板 UI 在 web / desktop 呈现；多 home 环境跟随 `DSH_HOME`）
 - **运行要求**：宿主 Node ≥ 22.15（历史回填依赖 `node:zlib` 的 zstd 解压）；**零运行时依赖**，无需 `npm install`
 - **数据与网络**：`$DSH_HOME/usage-stats/`（缺省 `~/.dsh/usage-stats/`）；仅本机 loopback，无遥测、零上传
@@ -39,7 +39,7 @@ DeepSeek Harness（DSH）桌面版设置页的「使用统计」插件：用**�
 **① GitHub tag tarball（推荐）**
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.2.tar.gz
 # --profile 可选 web / headless / desktop
 ```
 
@@ -59,7 +59,7 @@ dsh plugin --profile desktop add <本地仓库路径>
 DSH 插件管理器不支持自动更新，升级时把版本号换成新 tag 重新执行安装即可：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.2.tar.gz
 ```
 
 统计数据位于插件包目录之外（`$DSH_HOME/usage-stats/`），升级、卸载或重装都不会删除已有统计。

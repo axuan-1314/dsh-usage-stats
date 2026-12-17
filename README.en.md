@@ -11,7 +11,7 @@ A **Usage Statistics** plugin for the DeepSeek Harness (DSH) desktop settings pa
 > [!NOTE]
 > This is an unofficial community plugin and is not affiliated with DeepSeek. It only reads local session data and serves statistics on the loopback interface; data is stored under `$DSH_HOME/usage-stats/` (`~/.dsh/usage-stats/` when `DSH_HOME` is not set).
 
-- **Current version**: 0.2.1 (see [CHANGELOG.md](CHANGELOG.md))
+- **Current version**: 0.2.2 (see [CHANGELOG.md](CHANGELOG.md))
 - **Host compatibility**: DSH 0.2.0-rc.2 (web / headless / desktop profiles; the panel UI renders on web / desktop; multi-home setups follow `DSH_HOME`)
 - **Requirements**: host Node >= 22.15 (historical backfill relies on `node:zlib` zstd decompression); **zero runtime dependencies** (no `npm install`)
 - **Data & network**: `$DSH_HOME/usage-stats/` (defaults to `~/.dsh/usage-stats/`); loopback only, no telemetry, zero uploads
@@ -39,7 +39,7 @@ Pick one of the two channels (no `npm install` needed):
 **1. GitHub tag tarball (recommended)**
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.2.tar.gz
 # --profile may be web / headless / desktop
 ```
 
@@ -59,7 +59,7 @@ Verify the entry with `dsh --profile desktop --dump-config`. The plugin ships it
 DSH plugins do not auto-update. To upgrade, re-run the install command with the new tag:
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.2.tar.gz
 ```
 
 Statistics live outside the plugin package (`$DSH_HOME/usage-stats/`), so upgrading, uninstalling, or reinstalling never deletes existing data.
