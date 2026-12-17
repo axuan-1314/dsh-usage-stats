@@ -26,3 +26,5 @@ jobs:
         run: npm run check
       - name: Unit tests
         run: npm test
+      - name: Pack check
+        run: npm pack --dry-run
