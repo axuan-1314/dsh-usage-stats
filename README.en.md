@@ -9,12 +9,12 @@
 A **Usage Statistics** plugin for the DeepSeek Harness (DSH) desktop settings page. It shows token usage with a **five-cell lifetime summary bar, a 52-week heatmap, trend lines, and a model-usage donut chart**. All data stays on your machine: zero uploads, zero runtime dependencies.
 
 > [!NOTE]
-> This is an unofficial community plugin and is not affiliated with DeepSeek. It only reads local session data and serves statistics on the loopback interface; data is stored under `~/.dsh/usage-stats/`.
+> This is an unofficial community plugin and is not affiliated with DeepSeek. It only reads local session data and serves statistics on the loopback interface; data is stored under `$DSH_HOME/usage-stats/` (`~/.dsh/usage-stats/` when `DSH_HOME` is not set).
 
-- **Current version**: 0.2.0 (see [CHANGELOG.md](CHANGELOG.md))
-- **Host compatibility**: DSH 0.2.0-rc.2 (web / headless / desktop profiles; the panel UI renders on web / desktop)
+- **Current version**: 0.2.1 (see [CHANGELOG.md](CHANGELOG.md))
+- **Host compatibility**: DSH 0.2.0-rc.2 (web / headless / desktop profiles; the panel UI renders on web / desktop; multi-home setups follow `DSH_HOME`)
 - **Requirements**: host Node >= 22.15 (historical backfill relies on `node:zlib` zstd decompression); **zero runtime dependencies** (no `npm install`)
-- **Data & network**: `~/.dsh/usage-stats/`; loopback only, no telemetry, zero uploads
+- **Data & network**: `$DSH_HOME/usage-stats/` (defaults to `~/.dsh/usage-stats/`); loopback only, no telemetry, zero uploads
 - **License**: MIT (see [LICENSE](LICENSE)) · Spec: [SPEC.md](SPEC.md) · Roadmap: [ROADMAP.md](ROADMAP.md)
 
 ## Features
@@ -39,7 +39,7 @@ Pick one of the two channels (no `npm install` needed):
 **1. GitHub tag tarball (recommended)**
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.0.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
 # --profile may be web / headless / desktop
 ```
 
@@ -59,10 +59,10 @@ Verify the entry with `dsh --profile desktop --dump-config`. The plugin ships it
 DSH plugins do not auto-update. To upgrade, re-run the install command with the new tag:
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.0.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
 ```
 
-Statistics live outside the plugin package (`~/.dsh/usage-stats/`), so upgrading, uninstalling, or reinstalling never deletes existing data.
+Statistics live outside the plugin package (`$DSH_HOME/usage-stats/`), so upgrading, uninstalling, or reinstalling never deletes existing data.
 
 ### Verification
 
@@ -73,7 +73,7 @@ Statistics live outside the plugin package (`~/.dsh/usage-stats/`), so upgrading
 
 ## Data & privacy
 
-- **Storage**: `~/.dsh/usage-stats/`, configurable via `storageRoot`; sessions default to `~/.dsh/sessions/`, configurable via `sessionsRoot`.
+- **Storage**: defaults to `$DSH_HOME/usage-stats/` (`~/.dsh/usage-stats/` when `DSH_HOME` is not set), configurable via `storageRoot`; sessions default to `$DSH_HOME/sessions/`, configurable via `sessionsRoot`.
 - **Files**: `records-YYYY-MM.jsonl` (monthly incremental ledger, single source of truth), `daily/YYYY-MM-DD.json` (daily aggregate cache, rebuildable from the ledger), `backfill-marker.json` (backfill cursor), `lock` (single-writer lock).
 - **Network**: the only path is the kernel webServer same-origin reverse proxy on loopback; read routes allow GET/HEAD only, and only `/backfill` accepts POST; no telemetry, zero uploads.
 - **Token definitions**: sum of four buckets (uncachedInput + output + cacheRead + cacheWrite); the fold semantics match the official tokenUsage projection and reconcile with the official trajectory "usage" tab.
@@ -83,12 +83,12 @@ Statistics live outside the plugin package (`~/.dsh/usage-stats/`), so upgrading
 
 1. **Disable**: set `enabled` to `false` in the profile's `cordis.patch.yml` (or bundle patch). The web profile applies it via HMR; desktop / headless need a restart.
 2. **Uninstall**: `dsh plugin --profile desktop remove dsh-usage-stats`.
-3. **Clear data**: delete `~/.dsh/usage-stats/`; the next load backfills again.
+3. **Clear data**: delete `$DSH_HOME/usage-stats/` (default `~/.dsh/usage-stats/`); the next load backfills again.
 
 ## FAQ
 
 **Where does the data come from?**
-The live path subscribes to the host `session/event` stream and writes net increments using the official tokenUsage fold semantics; the historical path backfills session files under `~/.dsh/sessions/` (multi-frame zstd decompression, fork prefixes trimmed to avoid double counting). Both share one state machine and cursor, so nothing is counted twice.
+The live path subscribes to the host `session/event` stream and writes net increments using the official tokenUsage fold semantics; the historical path backfills session files under `$DSH_HOME/sessions/` (multi-frame zstd decompression, fork prefixes trimmed to avoid double counting). Both share one state machine and cursor, so nothing is counted twice.
 
 **Will restarting or upgrading recompute or double-count?**
 No. The ledger is the single source of truth; backfill only adds increments after each session's cursor, and unchanged sessions are skipped without decompression.
@@ -103,7 +103,7 @@ Backfill runs asynchronously in shards without blocking the host. While the pane
 A single-writer lock ensures only one instance collects; the other is a read-only mirror whose panel still works, and it takes over automatically once the lock is free.
 
 **How do I clear statistics?**
-Quit DSH and delete `~/.dsh/usage-stats/`.
+Quit DSH and delete `$DSH_HOME/usage-stats/` (default `~/.dsh/usage-stats/`).
 
 ## Known limitations
 

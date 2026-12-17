@@ -9,12 +9,12 @@
 DeepSeek Harness（DSH）桌面版设置页的「使用统计」插件：用**五格摘要条、52 周热力图、趋势折线、模型用量环形图**呈现 Token 用量。数据全部留在本机，零上传、零运行时依赖。
 
 > [!NOTE]
-> 非 DeepSeek 官方插件，与 DeepSeek 官方无关。插件只读取本机会话数据，并在本机回环地址提供统计接口；数据写入 `~/.dsh/usage-stats/`。
+> 非 DeepSeek 官方插件，与 DeepSeek 官方无关。插件只读取本机会话数据，并在本机回环地址提供统计接口；数据默认写入 `$DSH_HOME/usage-stats/`（未设置 `DSH_HOME` 时为 `~/.dsh/usage-stats/`）。
 
-- **当前版本**：0.2.0（见 [CHANGELOG.md](CHANGELOG.md)）
-- **适配宿主**：DSH 0.2.0-rc.2（web / headless / desktop；面板 UI 在 web / desktop 呈现）
+- **当前版本**：0.2.1（见 [CHANGELOG.md](CHANGELOG.md)）
+- **适配宿主**：DSH 0.2.0-rc.2（web / headless / desktop；面板 UI 在 web / desktop 呈现；多 home 环境跟随 `DSH_HOME`）
 - **运行要求**：宿主 Node ≥ 22.15（历史回填依赖 `node:zlib` 的 zstd 解压）；**零运行时依赖**，无需 `npm install`
-- **数据与网络**：`~/.dsh/usage-stats/`；仅本机 loopback，无遥测、零上传
+- **数据与网络**：`$DSH_HOME/usage-stats/`（缺省 `~/.dsh/usage-stats/`）；仅本机 loopback，无遥测、零上传
 - **许可**：MIT（见 [LICENSE](LICENSE)）· 技术规格见 [SPEC.md](SPEC.md) · 路线图见 [ROADMAP.md](ROADMAP.md)
 
 ## 功能概览
@@ -39,7 +39,7 @@ DeepSeek Harness（DSH）桌面版设置页的「使用统计」插件：用**�
 **① GitHub tag tarball（推荐）**
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.0.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
 # --profile 可选 web / headless / desktop
 ```
 
@@ -59,10 +59,10 @@ dsh plugin --profile desktop add <本地仓库路径>
 DSH 插件管理器不支持自动更新，升级时把版本号换成新 tag 重新执行安装即可：
 
 ```bash
-dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.0.tar.gz
+dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/archive/refs/tags/v0.2.1.tar.gz
 ```
 
-统计数据位于插件包目录之外（`~/.dsh/usage-stats/`），升级、卸载或重装都不会删除已有统计。
+统计数据位于插件包目录之外（`$DSH_HOME/usage-stats/`），升级、卸载或重装都不会删除已有统计。
 
 ### 验证
 
@@ -73,7 +73,7 @@ dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/a
 
 ## 数据与隐私
 
-- **存储位置**：`~/.dsh/usage-stats/`，可通过 `storageRoot` 配置；会话目录默认 `~/.dsh/sessions/`，可通过 `sessionsRoot` 配置。
+- **存储位置**：默认 `$DSH_HOME/usage-stats/`（未设置 `DSH_HOME` 时回落 `~/.dsh/usage-stats/`），可通过 `storageRoot` 配置；会话目录默认 `$DSH_HOME/sessions/`，可通过 `sessionsRoot` 配置。
 - **目录内容**：`records-YYYY-MM.jsonl`（按月的增量流水，唯一数据来源）、`daily/YYYY-MM-DD.json`（日聚合缓存，可从流水重建）、`backfill-marker.json`（回填游标）、`lock`（单写者锁）。
 - **网络**：唯一通信路径是内核 webServer 的同源反代（仅本机 loopback）；读路由仅放行 GET/HEAD，仅 `/backfill` 受理 POST；无遥测、零上传。
 - **统计口径**：Token 数为四桶之和（uncachedInput + output + cacheRead + cacheWrite），采集折叠语义与官方 tokenUsage 投影一致，可与官方 trajectory「用量」对账。
@@ -83,12 +83,12 @@ dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/a
 
 1. **停用**：在 profile 的 `cordis.patch.yml`（或 bundle patch）里把 `enabled` 设为 `false`。web profile 由 HMR 生效，desktop / headless 需重启实例。
 2. **卸载**：`dsh plugin --profile desktop remove dsh-usage-stats`。
-3. **清空数据**：删除 `~/.dsh/usage-stats/`；下次装载会重新回填。
+3. **清空数据**：删除 `$DSH_HOME/usage-stats/`（缺省 `~/.dsh/usage-stats/`）；下次装载会重新回填。
 
 ## 常见问题
 
 **数据从哪来？**
-实时路径订阅宿主 `session/event`，按官方 tokenUsage 折叠语义逐事件写入增量；历史路径回填 `~/.dsh/sessions/` 下的会话文件（多帧 zstd 逐帧解压，fork 会话剪掉继承前缀避免重复计数）。两路共用同一状态机与水位，不重复计数。
+实时路径订阅宿主 `session/event`，按官方 tokenUsage 折叠语义逐事件写入增量；历史路径回填 `$DSH_HOME/sessions/` 下的会话文件（多帧 zstd 逐帧解压，fork 会话剪掉继承前缀避免重复计数）。两路共用同一状态机与水位，不重复计数。
 
 **重启或升级后会重算吗？**
 不会。流水是唯一数据来源，回填按会话水位只补增量；文件未变化的会话会跳过解压。
@@ -103,7 +103,7 @@ dsh plugin --profile desktop add https://github.com/axuan-1314/dsh-usage-stats/a
 单写者锁保证仅一个实例采集；另一个为只读镜像，面板仍可正常查看，锁空闲后自动接管并补齐增量。
 
 **想清空统计？**
-退出 DSH 后删除 `~/.dsh/usage-stats/`。
+退出 DSH 后删除 `$DSH_HOME/usage-stats/`（缺省 `~/.dsh/usage-stats/`）。
 
 ## 已知限制
 

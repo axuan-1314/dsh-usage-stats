@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，变更记录格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [0.2.1] - 2026-12-17
+
+### 修复
+- 适配多 home：`storageRoot` 与 `sessionsRoot` 默认值优先跟随 `$DSH_HOME`（未设置时回落 `~/.dsh`），避免不同 home 的统计与会话目录互相混用。
+
+### 变更
+- 统一中英文 README 与仓库简介，数据目录说明统一为 `$DSH_HOME/usage-stats/`（缺省 `~/.dsh/usage-stats/`）。
+- 更新路线图、技术规格与 CI 配置。
+
 ## [0.2.0] - 2026-10-13
 
 设置页面板体验优化：统一悬停卡片、键盘可达、信息补全、空态自动恢复与回填进度可见。
@@ -110,4 +119,5 @@
 - **只读 API**：摘要 / 热力图 / 趋势 / 模型四条 GET 走内核 webServer 同源反代，另有 `POST /backfill`；未取得写锁的实例降级为只读镜像，API 照常、采集与回填不写盘。
 - 三态（加载中 / 暂无使用数据 / 加载失败）与单路降级重试。
 
+[0.2.1]: https://github.com/axuan-1314/dsh-usage-stats/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/axuan-1314/dsh-usage-stats/releases/tag/v0.2.0

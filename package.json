@@ -1,6 +1,6 @@
 {
   "name": "dsh-usage-stats",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "DeepSeek Harness 桌面版设置页「使用统计」插件：Token 摘要、52 周热力图、趋势折线与模型占比；全本地存储，零上传、零运行时依赖。",
   "type": "module",

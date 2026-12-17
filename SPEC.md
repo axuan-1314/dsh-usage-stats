@@ -55,7 +55,7 @@ fork 去重：内核 `buildForkSeed` 在继承前缀末尾插入 `{type:"session
 
 ## 3. 落盘格式与目录
 
-目录默认 `~/.dsh/usage-stats/`，可由配置 `storageRoot` 覆盖（测试注入临时目录）：
+目录默认 `$DSH_HOME/usage-stats/`（未设置 `DSH_HOME` 时回落 `~/.dsh/usage-stats/`），可由配置 `storageRoot` 覆盖（测试注入临时目录）：
 
 ```
 records-YYYY-MM.jsonl   笔级增量流水，按 record.time 本地月份归文件，一行一条 JSON，追加写
@@ -122,7 +122,7 @@ UI 描述以本节为准。面板挂在设置页 `settings.section`，`order: 13
 
 - 采集：`session/event` → `fold.apply` → 有增量则 `store.append(record)`（含 `seq`），同步维护日索引与当日 daily 缓存（防抖 2s 合并写）。
 - 记账水位从 records 推导（按 sessionId 聚合 `max(seq)`，records 为唯一数据来源，SIGKILL 无丢失窗口）；live 侧不写 marker。marker 中的 `watermarks` 仅表示「bootstrap 基线」，仅由 mtime 标记与空会话分支写入起点 seq；读取旧版文件时其 watermarks 整包并入基线（取较大值，向后兼容）。
-- 回填：`node:zlib` 逐帧解压多帧 zstd 会话文件，递归扫描 `~/.dsh/sessions/<workspace编码目录>/<sessionId>/session.v*.jsonl.zstd`；筛选四类事件输入同一 fold 状态机（全文件重放以保持替换槽基线），仅写入 `seq > 水位` 的增量 record。异步分片（每 4 个会话让出一拍），通过动态 foldStates 守卫避免与实时事件交错。
+- 回填：`node:zlib` 逐帧解压多帧 zstd 会话文件，递归扫描 `$DSH_HOME/sessions/<workspace编码目录>/<sessionId>/session.v*.jsonl.zstd`（未设置 `DSH_HOME` 时回落 `~/.dsh/sessions/`）；筛选四类事件输入同一 fold 状态机（全文件重放以保持替换槽基线），仅写入 `seq > 水位` 的增量 record。异步分片（每 4 个会话让出一拍），通过动态 foldStates 守卫避免与实时事件交错。
 - 触发：装载后自动回填一轮（幂等增量，按 marker.done / 水位跳过）；面板「回填历史」按钮调用 `POST /backfill`（202 受理），进度经 `GET /backfill/status` 轮询。自动、手动与接管三路共用 409 互斥，失败信息经 `error` 字段传到面板。
 
 ## 8. 测试约定
