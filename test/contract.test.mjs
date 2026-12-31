@@ -16,7 +16,7 @@ function test31(name, fn) {
   return test(name, { timeout: 5000 }, fn);
 }
 
-// ---- 形状校验：assistant/message（取自 DSH 会话文件格式的示例）----
+// ---- 形状哨兵：assistant/message（取自 DSH 会话文件格式的例子）----
 const REAL_MESSAGE_EVENT = {
   type: "assistant/message",
   seq: 17,
@@ -56,7 +56,7 @@ const REAL_ATTEMPT_EVENT = {
   },
 };
 
-test31("形状校验：assistant/message 真实形状 → fold 产出 add 增量，uncachedInput=原始 inputTokens", () => {
+test31("哨兵：assistant/message 真实形状 → fold 产出 add 增量，uncachedInput=原始 inputTokens", () => {
   const state = createFoldState();
   const result = applyEvent(state, REAL_MESSAGE_EVENT);
   assert.equal(result.changed, true);
@@ -69,7 +69,7 @@ test31("形状校验：assistant/message 真实形状 → fold 产出 add 增量
   });
 });
 
-test31("形状校验：assistant/attempt 从 stream 末块采 usage（message.source 缺席时不抛错）", () => {
+test31("哨兵：assistant/attempt 从 stream 末块采 usage（message.source 缺席时不炸）", () => {
   const state = createFoldState();
   const result = applyEvent(state, REAL_ATTEMPT_EVENT);
   assert.equal(result.changed, true);
@@ -78,7 +78,7 @@ test31("形状校验：assistant/attempt 从 stream 末块采 usage（message.so
   assert.equal(result.delta.outputTokens, 40);
 });
 
-test31("形状校验：retry 闭环——message 同键替换 + retry-started 清槽后累加", () => {
+test31("哨兵：retry 闭环——message 同键替换 + retry-started 清槽后累加", () => {
   const state = createFoldState();
   applyEvent(state, REAL_MESSAGE_EVENT);
   // 同 (turn,step) 更大样本 → replace 差值
@@ -98,7 +98,7 @@ test31("形状校验：retry 闭环——message 同键替换 + retry-started �
   assert.equal(state.totals.uncachedInputTokens, 14000 + 1000);
 });
 
-test31("形状校验：message 缺顶层 usage 时回落 stream 末块（官方 usageOf 同语义）", () => {
+test31("哨兵：message 缺顶层 usage 时回落 stream 末块（官方 usageOf 同语义）", () => {
   const state = createFoldState();
   const event = structuredClone(REAL_MESSAGE_EVENT);
   delete event.data.usage; // 中断/未结算消息：顶层 usage 缺席
@@ -115,21 +115,21 @@ test31("形状校验：message 缺顶层 usage 时回落 stream 末块（官方 
   assert.equal(applyEvent(state, bare).changed, false);
 });
 
-test31("形状校验：非有限样本（NaN/缺字段）按无变化丢弃，不污染 totals（有意偏离官方）", () => {
+test31("哨兵：非有限样本（NaN/缺字段）按无变化丢弃，不毒化 totals（有意偏离官方）", () => {
   const state = createFoldState();
   applyEvent(state, REAL_MESSAGE_EVENT);
   const bad = structuredClone(REAL_MESSAGE_EVENT);
   bad.seq = 99;
   bad.data.usage = { inputTokens: Number.NaN, outputTokens: 5 };
   assert.equal(applyEvent(state, bad).changed, false);
-  assert.equal(state.totals.uncachedInputTokens, 1000); // totals 未被 NaN 污染
+  assert.equal(state.totals.uncachedInputTokens, 1000); // totals 未被 NaN 毒化
 });
 
 test31("多帧 zstd 会话文件：逐帧解压还原全部行（单帧 Sync 只解第一帧）", () => {
   const frame1 = zstdCompressSync(Buffer.from('{"type":"session","version":4}\n{"type":"turn/start","seq":1}\n', "utf8"));
   const frame2 = zstdCompressSync(Buffer.from('{"type":"turn/end","seq":2}\n', "utf8"));
   const joined = Buffer.concat([frame1, frame2]);
-  assert.ok(zstdFrameOffsets(joined).length === 2, "应返回两个帧边界");
+  assert.ok(zstdFrameOffsets(joined).length === 2, "应扫出两个帧边界");
   const { text, frames, lostFrames } = decompressSessionFile(joined);
   assert.equal(frames, 2);
   assert.equal(lostFrames, 0);

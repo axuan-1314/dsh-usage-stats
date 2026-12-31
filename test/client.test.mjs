@@ -46,14 +46,17 @@ const PURE_KEYS = [
   // v0.2.0 增量（SPEC §6）
   "phaseAfterTick", "summaryCellsOf", "tipPlacementOf", "tipRowsOf",
   "pctTextOf", "donutTipTextOf", "needHeatmapRefreshOf", "cursorStepOf", "backfillUiOf",
+  // P1 修复（SPEC §6）
+  "chartStateOf", "donutViewOf", "trendEmptyHintOf", "mountBackfillActionOf", "tickAftermathOf",
+  "staleHeatmapActionOf",
 ];
-test("__pure 导出面快照（29 个纯函数、冻结）", { timeout: 5000 }, () => {
+test("__pure 导出面快照（35 个纯函数、冻结）", { timeout: 5000 }, () => {
   assert.deepEqual(Object.keys(P).sort(), [...PURE_KEYS].sort());
   assert.ok(Object.isFrozen(P));
 });
 
 //#region monotonePath（单调三次插值）
-/** 把 path 串按命令解析，对每个 C 段做三次贝塞尔采样取 Y 序列；同时校验坐标均有限。 */
+/** 把 path 串按命令解析，对每个 C 段做三次贝塞尔采样取 Y 序列；顺手校验坐标全有限。 */
 function samplePathYs(d, perSeg = 40) {
   assert.equal(typeof d, "string");
   assert.ok(!d.includes("NaN") && !d.includes("Infinity"), "path 坐标出现非有限数：" + d);
@@ -86,8 +89,8 @@ test("monotonePath：强升+深谷点列，整条曲线 Y 采样不越过输入�
   const minY = Math.min(...pts.map((p) => p[1]));
   const maxY = Math.max(...pts.map((p) => p[1]));
   assert.ok(ys.length >= pts.length);
-  assert.ok(Math.min(...ys) >= minY, "曲线向下越过输入 Y 下界 " + minY + "，实际值 " + Math.min(...ys));
-  assert.ok(Math.max(...ys) <= maxY, "曲线向上越过输入 Y 上界 " + maxY + "，实际值 " + Math.max(...ys));
+  assert.ok(Math.min(...ys) >= minY, "曲线向下越过输入 Y 下界 " + minY + "，实测 " + Math.min(...ys));
+  assert.ok(Math.max(...ys) <= maxY, "曲线向上越过输入 Y 上界 " + maxY + "，实测 " + Math.max(...ys));
 });
 
 test("monotonePath：纯单调上升点列同样不过冲", { timeout: 5000 }, () => {
@@ -338,7 +341,7 @@ test("fmtCompact：各档位精确断言（含万→亿的分档边界）", { ti
   assert.equal(P.fmtCompact(10000), "1 万");
   assert.equal(P.fmtCompact(12345), "1.2 万");
   // v0.2.0 口径变更（SPEC §6）：万档四舍五入后 ≥10000 时改走亿档——
-  // 旧显示为「10000 万」（数值等价但不符合读法），修正后为「1 亿」。
+  // 旧口径显示「10000 万」（数值等价但别扭），新口径「1 亿」。这条断言随需求改口径。
   assert.equal(P.fmtCompact(99999999), "1 亿");
   assert.equal(P.fmtCompact(99999500), "1 亿"); // 万档进位阈值：9999.95 万 → 1 亿
   assert.equal(P.fmtCompact(99994999), "9999.5 万"); // 未进位仍在万档
@@ -376,7 +379,7 @@ test("fmtDuration：天/小时分钟/分钟三档；非正与亚分钟=「0 分�
   assert.equal(P.fmtDuration(86400000 + 1), "1 天"); // ≥1 天只报天，不拼时分
 });
 
-test("fmtStreak：数字直拼「n 天」，空值返回「0 天」", { timeout: 5000 }, () => {
+test("fmtStreak：数字直拼「n 天」，空值兜「0 天」", { timeout: 5000 }, () => {
   assert.equal(P.fmtStreak(7), "7 天");
   assert.equal(P.fmtStreak(0), "0 天");
   assert.equal(P.fmtStreak(undefined), "0 天");
@@ -432,7 +435,7 @@ test("paletteVar：6 色循环取用，负索引同余回绕", { timeout: 5000 }
   assert.equal(P.paletteVar(13), "var(--dus-c2)");
 });
 
-test("modelValueOf：正常读取；缺键/坏值/缺 byModel/null 点均返回 0；有限负值保留", { timeout: 5000 }, () => {
+test("modelValueOf：正常读取；缺键/坏值/缺 byModel/null 点全兜 0；有限负值保留", { timeout: 5000 }, () => {
   assert.equal(P.modelValueOf({ byModel: { a: 5, b: "x" } }, "a"), 5);
   assert.equal(P.modelValueOf({ byModel: { a: 5 } }, "zz"), 0);
   assert.equal(P.modelValueOf({ byModel: { a: "oops" } }, "a"), 0);
@@ -453,7 +456,7 @@ test("trendModelRowsOf：跨点并集、按总量降序、零/负总量滤除；
 });
 //#endregion
 
-//#region 形状校验 validOf
+//#region 形状哨兵 validOf
 test("validOf：summary/heatmap/trend/models 四路合法样例全过", { timeout: 5000 }, () => {
   assert.equal(P.validOf("summary", { totalTokens: 5 }), true);
   assert.equal(P.validOf("summary", { totalTokens: "5123" }), true); // 数值串按 Number 收
@@ -493,7 +496,7 @@ test("phaseAfterTick：full 拍全权，静默拍单调（ready 恒保持、非 
   assert.equal(P.phaseAfterTick("ready", "error", true), "ready");
   assert.equal(P.phaseAfterTick("ready", "loading", true), "ready");
   assert.equal(P.phaseAfterTick("ready", "ready", true), "ready");
-  // 静默请求允许升级：空态/错误态/加载态 → 就绪（避免空态无法恢复）
+  // 静默拍允许**升级**：空态/错误态/加载态 → 就绪（治「空态没有自愈出路」）
   assert.equal(P.phaseAfterTick("empty", "ready", true), "ready");
   assert.equal(P.phaseAfterTick("error", "ready", true), "ready");
   assert.equal(P.phaseAfterTick("loading", "ready", true), "ready");
@@ -520,7 +523,7 @@ test("summaryCellsOf：五格值/标签逐字；悬停带精确值、峰值日�
   assert.equal(cells[4].title, "历史最长的连续有用量天数");
 });
 
-test("summaryCellsOf：空数据/坏输入不抛错——全零、无起点、峰值「暂无用量」", { timeout: 5000 }, () => {
+test("summaryCellsOf：空数据/坏输入不炸——全零、无起点、峰值「暂无用量」", { timeout: 5000 }, () => {
   const empty = P.summaryCellsOf({ since: "2026-10-13", totalTokens: 0, peakDay: null, longestChatMs: 0, currentStreakDays: 0, longestStreakDays: 0 });
   assert.deepEqual(empty.map((c) => c.value), ["0", "0", "0 分钟", "0 天", "0 天"]);
   assert.equal(empty[0].title, "累计 0 Token，自 2026-10-13 起");
@@ -613,6 +616,70 @@ test("needHeatmapRefreshOf：总量变、跨天才是 true；缺数据一律 fal
   assert.equal(P.needHeatmapRefreshOf({ totalTokens: 100, today: null }, { totalTokens: 100 }), false);
 });
 
+test("needHeatmapRefreshOf：retryPending=true 强制重试（与总量/日期是否变化无关）；false 保持原按需语义", { timeout: 5000 }, () => {
+  const a = { totalTokens: 100, today: "2026-10-13" };
+  // 初载失败：prev 仍为 null，下一拍必须重试（修复前为 false → 永不自动重试）
+  assert.equal(P.needHeatmapRefreshOf(null, a, true), true);
+  // 稳态失败：prev 与当前等值，下一拍必须重试
+  assert.equal(P.needHeatmapRefreshOf(a, { totalTokens: 100, today: "2026-10-13" }, true), true);
+  // 显式 false：保持原行为
+  assert.equal(P.needHeatmapRefreshOf(a, { totalTokens: 100, today: "2026-10-13" }, false), false);
+  assert.equal(P.needHeatmapRefreshOf(null, a, false), false);
+  // 原按需规则：总量/日期变化就拉
+  assert.equal(P.needHeatmapRefreshOf(a, { totalTokens: 101, today: "2026-10-13" }), true);
+  assert.equal(P.needHeatmapRefreshOf(a, { totalTokens: 100, today: "2026-10-14" }, false), true);
+  // 重试挂起时即使 summary 缺失也必须尝试热力图（不能把失败态晾着）
+  assert.equal(P.needHeatmapRefreshOf(a, null, true), true);
+  assert.equal(P.needHeatmapRefreshOf(null, null, true), true);
+});
+
+test("tickAftermathOf：热力图失败不推进基线；失败态未恢复前不清 staleTick/不推进 updatedAt；恢复且全 ok 才推进", { timeout: 5000 }, () => {
+  // 健康静默拍（无需拉热力图，其余全 ok）：推进基线、不挂重试、新鲜度 ok
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: false, heatmapWrote: undefined, hasNextSum: true, retryPending: false,
+    attempted: ["summary", "trend", "models"], wrote: { summary: "ok", trend: "ok", models: "ok" },
+  }), { advanceBaseline: true, retryPending: false, freshness: "ok" });
+  // 问题 2 回归：稳态下热力图重试再失败——基线不推进、重试挂起、该拍 stale（updatedAt 冻结）
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "err", hasNextSum: true, retryPending: true,
+    attempted: ["summary", "trend", "models", "heatmap"],
+    wrote: { summary: "ok", trend: "ok", models: "ok", heatmap: "err" },
+  }), { advanceBaseline: false, retryPending: true, freshness: "stale" });
+  // 问题 1 回归：初载全量热力图失败——基线保持 null、挂起重试、stale
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "err", hasNextSum: true, retryPending: false,
+    attempted: ["summary", "heatmap", "trend", "models"],
+    wrote: { summary: "ok", heatmap: "err", trend: "ok", models: "ok" },
+  }), { advanceBaseline: false, retryPending: true, freshness: "stale" });
+  // 重试成功且其余路全 ok：推进基线、清重试、新鲜度 ok（清 staleTick、推进 updatedAt）
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "ok", hasNextSum: true, retryPending: true,
+    attempted: ["summary", "trend", "models", "heatmap"],
+    wrote: { summary: "ok", trend: "ok", models: "ok", heatmap: "ok" },
+  }), { advanceBaseline: true, retryPending: false, freshness: "ok" });
+  // 热力图恢复但别的路失败：清重试、推进基线，但freshness 仍 stale
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "ok", hasNextSum: true, retryPending: true,
+    attempted: ["summary", "trend", "heatmap"],
+    wrote: { summary: "ok", trend: "err", heatmap: "ok" },
+  }), { advanceBaseline: true, retryPending: false, freshness: "stale" });
+  // 热力图仍处失败态（retryPending=true）而这一拍没拉热力图、其余全 ok：也不允许清 staleTick
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: false, heatmapWrote: undefined, hasNextSum: true, retryPending: true,
+    attempted: ["summary", "trend", "models"], wrote: { summary: "ok", trend: "ok", models: "ok" },
+  }), { advanceBaseline: true, retryPending: true, freshness: "stale" });
+  // summary 失败（hasNextSum=false）但热力图重试成功：不推进基线（没有新的判定输入），清重试
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "ok", hasNextSum: false, retryPending: true,
+    attempted: ["summary", "trend", "heatmap"], wrote: { summary: "err", trend: "ok", heatmap: "ok" },
+  }), { advanceBaseline: false, retryPending: false, freshness: "stale" });
+  // 本轮没有任何路线：不推进不标 stale
+  assert.deepEqual(P.tickAftermathOf({ heatmapNeeded: false, hasNextSum: true, attempted: [], wrote: {} }),
+    { advanceBaseline: true, retryPending: false, freshness: "none" });
+  // 坏输入不炸
+  assert.deepEqual(P.tickAftermathOf(null), { advanceBaseline: false, retryPending: false, freshness: "none" });
+});
+
 test("cursorStepOf：← → 走 stride、↑ ↓ 走 1、Home/End 到两端、越界钳位、非法键不动", { timeout: 5000 }, () => {
   // 热力图口径：364 格，横走一周 7 格
   assert.equal(P.cursorStepOf(100, "ArrowLeft", 364, 7), 93);
@@ -632,10 +699,10 @@ test("cursorStepOf：← → 走 stride、↑ ↓ 走 1、Home/End 到两端、�
   assert.equal(P.cursorStepOf(NaN, "ArrowRight", 10, 1), 1);
   assert.equal(P.cursorStepOf(-5, "End", 10, 1), 9);
   assert.equal(P.cursorStepOf(3, "ArrowRight", 0, 1), 0);
-  assert.equal(P.cursorStepOf(3, "ArrowRight", 10, 0), 4); // stride 为 0 时按 1 处理
+  assert.equal(P.cursorStepOf(3, "ArrowRight", 10, 0), 4); // stride 兜 1
 });
 
-test("backfillUiOf：空闲=可点按钮+空态文案；跟踪=按钮进度+空态换成「正在回填」；无进度默认文案", { timeout: 5000 }, () => {
+test("backfillUiOf：空闲=可点按钮+空态文案；跟踪=按钮进度+空态换成「正在回填」；无进度兜底句", { timeout: 5000 }, () => {
   const idle = P.backfillUiOf(null);
   assert.deepEqual(idle, {
     buttonLabel: "回填历史",
@@ -651,10 +718,140 @@ test("backfillUiOf：空闲=可点按钮+空态文案；跟踪=按钮进度+空�
   const noProgress = P.backfillUiOf({ tracking: true, scanned: null, total: 0 });
   assert.equal(noProgress.buttonLabel, "回填中（历史多需几分钟）…");
   assert.equal(noProgress.emptyDesc, "历史多时需要几分钟，完成后这里会自动显示统计。");
-  // 跟踪中但 total=0（刚受理、尚未扫描出清单）同样走无进度分支
+  // 跟踪中但 total=0（刚受理、还没扫出清单）同样走无进度分支
   assert.equal(P.backfillUiOf({ tracking: true, scanned: 0, total: 0 }).buttonLabel, "回填中（历史多需几分钟）…");
   // 跟踪结束（含放弃）=按钮还给用户
   assert.equal(P.backfillUiOf({ tracking: false, scanned: 12, total: 12 }).buttonDisabled, false);
   assert.equal(P.backfillUiOf({ tracking: false }).buttonLabel, "回填历史");
+});
+//#endregion
+
+//#region P1 修复（SPEC §6）——卡片视图状态 / 环形图通道归属
+test("chartStateOf：仅范围匹配才出 data/stale；不匹配时在途=loading、失败=error、否则 empty", { timeout: 5000 }, () => {
+  assert.equal(P.chartStateOf({ loadedRange: 7, range: 7, loading: false, err: false, hasData: true }), "data");
+  // 范围不匹配：旧范围数据不得冒充新范围——在途给 loading（不是 data 也不是 empty）
+  assert.equal(P.chartStateOf({ loadedRange: 30, range: 7, loading: true, err: false, hasData: true }), "loading");
+  assert.equal(P.chartStateOf({ loadedRange: null, range: 30, loading: true, err: false, hasData: false }), "loading");
+  // 范围不匹配 + 失败 → error（旧数据不冒充新范围）
+  assert.equal(P.chartStateOf({ loadedRange: 30, range: 7, loading: false, err: true, hasData: true }), "error");
+  // 范围匹配 + 有数据 + 失败 → stale（保留旧数据并显示降级提示）
+  assert.equal(P.chartStateOf({ loadedRange: 7, range: 7, loading: false, err: true, hasData: true }), "stale");
+  // 范围匹配 + 无数据 + 无错误 → empty
+  assert.equal(P.chartStateOf({ loadedRange: 7, range: 7, loading: false, err: false, hasData: false }), "empty");
+  // 范围匹配 + 有数据 + 在途（刷新/静默拍）→ 仍显示已有数据，不闪加载态
+  assert.equal(P.chartStateOf({ loadedRange: 7, range: 7, loading: true, err: false, hasData: true }), "data");
+  // 范围匹配 + 无数据 + 在途 → loading；无数据 + 失败 → error
+  assert.equal(P.chartStateOf({ loadedRange: 7, range: 7, loading: true, err: false, hasData: false }), "loading");
+  assert.equal(P.chartStateOf({ loadedRange: 7, range: 7, loading: false, err: true, hasData: false }), "error");
+  // 坏输入按 empty
+  assert.equal(P.chartStateOf(null), "empty");
+});
+
+test("donutViewOf：range=1 跟随 trend（须 hour 粒度+范围匹配），7/30 跟随 models", { timeout: 5000 }, () => {
+  const hourTrend = { granularity: "hour", points: [{ byModel: { a: 1 }, total: 1 }] };
+  const dayTrend = { granularity: "day", points: [{ byModel: { a: 9 }, total: 9 }] };
+  const modelsResp = { models: [{ key: "m/a", tokens: 5 }] };
+  // 今日档：trend 匹配且 hour → data；models 报错不干扰
+  const ok = P.donutViewOf({ range: 1, trend: hourTrend, trendRange: 1, modelsResp, modelsRange: 30, blockErr: { trend: false, models: true }, loading: false });
+  assert.equal(ok.state, "data");
+  assert.equal(ok.trend, hourTrend);
+  assert.equal(ok.modelsResp, null);
+  // 今日档：trend 失败即 stale（跟随 trend，不跟 models）
+  assert.equal(P.donutViewOf({ range: 1, trend: hourTrend, trendRange: 1, blockErr: { trend: true, models: false }, loading: false }).state, "stale");
+  // 今日档：无 trend 且 trend 失败 → error（models 有数据也不用）
+  const err = P.donutViewOf({ range: 1, trend: null, trendRange: null, modelsResp, modelsRange: 1, blockErr: { trend: true, models: false }, loading: false });
+  assert.equal(err.state, "error");
+  assert.equal(err.modelsResp, null);
+  // 今日档：非 hour 的旧 trend 不得当今日数据求和（即使范围号相同）
+  const wrongGran = P.donutViewOf({ range: 1, trend: dayTrend, trendRange: 1, blockErr: {}, loading: false });
+  assert.equal(wrongGran.state, "empty");
+  assert.equal(wrongGran.trend, null);
+  // 今日档：hour trend 但范围归属不匹配 + 在途 → loading
+  const pending = P.donutViewOf({ range: 1, trend: hourTrend, trendRange: 30, blockErr: {}, loading: true });
+  assert.equal(pending.state, "loading");
+  assert.equal(pending.trend, null);
+  // 7/30 档：跟随 models；trend 失败不干扰
+  const week = P.donutViewOf({ range: 7, trend: hourTrend, trendRange: 1, modelsResp, modelsRange: 7, blockErr: { trend: true, models: false }, loading: false });
+  assert.equal(week.state, "data");
+  assert.equal(week.modelsResp, modelsResp);
+  assert.equal(week.trend, null);
+  assert.equal(P.donutViewOf({ range: 30, modelsResp, modelsRange: 30, blockErr: { models: true }, loading: false }).state, "stale");
+  // 7/30 档：范围不匹配时在途=loading、失败=error、无数据=empty
+  assert.equal(P.donutViewOf({ range: 7, modelsResp, modelsRange: 30, blockErr: {}, loading: true }).state, "loading");
+  assert.equal(P.donutViewOf({ range: 7, modelsResp, modelsRange: 30, blockErr: { models: true }, loading: false }).state, "error");
+  assert.equal(P.donutViewOf({ range: 7, modelsResp: null, modelsRange: null, blockErr: {}, loading: false }).state, "empty");
+  // 坏输入不炸
+  assert.equal(P.donutViewOf(null).state, "empty");
+});
+
+test("trendEmptyHintOf：模型表为空=no-usage（不是 all-hidden）；非空但全隐藏=all-hidden；有可见模型=null", { timeout: 5000 }, () => {
+  const models = [{ key: "a", color: "var(--dus-c1)" }, { key: "b", color: "var(--dus-c2)" }];
+  // 所选范围完全无用量：modelRows=[]、visibleRows=[]——旧逻辑会误报「已隐藏全部模型」
+  assert.equal(P.trendEmptyHintOf([], []), "no-usage");
+  // 模型表非空但用户把模型全隐藏了：保持「全部隐藏」语义
+  assert.equal(P.trendEmptyHintOf(models, []), "all-hidden");
+  // 有可见模型：不显示任何空态提示
+  assert.equal(P.trendEmptyHintOf(models, [models[0]]), null);
+  assert.equal(P.trendEmptyHintOf(models, models), null);
+  // 坏输入：空模型表一律 no-usage；可见表非空则 null
+  assert.equal(P.trendEmptyHintOf(null, null), "no-usage");
+  assert.equal(P.trendEmptyHintOf(models, null), "all-hidden");
+  assert.equal(P.trendEmptyHintOf(null, [models[0]]), null);
+});
+
+test("mountBackfillActionOf：running=true 进跟踪；已结束且 finishedAt≥挂载时刻补一次全量刷新；其余 idle", { timeout: 5000 }, () => {
+  const mountedAt = 1000000;
+  // 正在跑：进跟踪
+  assert.equal(P.mountBackfillActionOf({ running: true, startedAt: mountedAt - 5, finishedAt: null }, mountedAt), "track");
+  assert.equal(P.mountBackfillActionOf({ running: true }, mountedAt), "track");
+  // 首次 status 已结束，但结束时刻不早于挂载时刻（回填在页面打开与首次 status 之间完成）→ 补刷新
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: mountedAt + 1 }, mountedAt), "refresh");
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: mountedAt }, mountedAt), "refresh"); // 等于也算
+  // 结束早于挂载时刻：页面打开前就完成了，不重复刷新
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: mountedAt - 1 }, mountedAt), "idle");
+  // 缺失/非法 finishedAt：不刷新
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: null }, mountedAt), "idle");
+  assert.equal(P.mountBackfillActionOf({ running: false }, mountedAt), "idle");
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: "1000001" }, mountedAt), "idle");
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: NaN }, mountedAt), "idle");
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: Infinity }, mountedAt), "idle");
+  // status 坏输入 / 挂载时刻非法：idle
+  assert.equal(P.mountBackfillActionOf(null, mountedAt), "idle");
+  assert.equal(P.mountBackfillActionOf(undefined, mountedAt), "idle");
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: mountedAt + 1 }, NaN), "idle");
+  assert.equal(P.mountBackfillActionOf({ running: false, finishedAt: mountedAt + 1 }, undefined), "idle");
+});
+
+test("staleHeatmapActionOf：过期响应仍是最新热力图尝试时保留失败重试/成功落盘；有更新尝试则忽略", { timeout: 5000 }, () => {
+  // 过期 full 的 heatmap 失败，且之后没有更新的热力图尝试：必须保留失败重试信号（原实现整包丢弃）
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "err", attemptSeq: 1, latestAttemptSeq: 1 }), "retry");
+  // 过期 full 的 heatmap 成功，且仍是最新尝试：仍应落盘，否则 hmDays 永久停在 null（加载中…）
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "ok", attemptSeq: 1, latestAttemptSeq: 1 }), "apply");
+  // 更新的 full/热力图尝试已发起（attemptSeq 落后）：旧失败不得覆盖新尝试的结果
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "err", attemptSeq: 1, latestAttemptSeq: 2 }), "ignore");
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "ok", attemptSeq: 1, latestAttemptSeq: 2 }), "ignore");
+  // 本轮没有发起热力图（chartsOnly / 无需补拉的静默拍）：无事可做
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: undefined, attemptSeq: 3, latestAttemptSeq: 3 }), "ignore");
+  // 坏输入不炸：一律忽略
+  assert.equal(P.staleHeatmapActionOf(null), "ignore");
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "weird", attemptSeq: 1, latestAttemptSeq: 1 }), "ignore");
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "err" }), "ignore");
+  assert.equal(P.staleHeatmapActionOf({ heatmapWrote: "ok", attemptSeq: NaN, latestAttemptSeq: NaN }), "ignore");
+  // 端到端纯函数链回归（场景 a）：过期 full 失败 → 记重试 → 下一拍静默 tick 必须补拉热力图，失败该拍 stale、不推进基线
+  const sum = { totalTokens: 100, today: "2026-10-13" };
+  const stale = P.staleHeatmapActionOf({ heatmapWrote: "err", attemptSeq: 1, latestAttemptSeq: 1 });
+  assert.equal(stale, "retry");
+  assert.equal(P.needHeatmapRefreshOf(null, sum, stale === "retry"), true); // 修复前 false：不拉热力图且推进基线
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "err", hasNextSum: true, retryPending: true,
+    attempted: ["summary", "trend", "models", "heatmap"],
+    wrote: { summary: "ok", trend: "ok", models: "ok", heatmap: "err" },
+  }), { advanceBaseline: false, retryPending: true, freshness: "stale" });
+  // 重试成功且其余全 ok：才推进基线并恢复新鲜度
+  assert.deepEqual(P.tickAftermathOf({
+    heatmapNeeded: true, heatmapWrote: "ok", hasNextSum: true, retryPending: true,
+    attempted: ["summary", "trend", "models", "heatmap"],
+    wrote: { summary: "ok", trend: "ok", models: "ok", heatmap: "ok" },
+  }), { advanceBaseline: true, retryPending: false, freshness: "ok" });
 });
 //#endregion

@@ -1,5 +1,5 @@
 // dsh-usage-stats — 落盘层用例（SPEC §3/§8）。
-// 每条测试独享 mkdtemp 临时目录（禁止并行共享目录）；t.after 中清理 rm -rf，
+// 每条测试独享 mkdtemp 临时目录（禁并行共享目录）；t.after 兜底 rm -rf，
 // 异常路径也会执行，等价 finally 清理且不会漏。
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -117,6 +118,128 @@ test("store: 陈旧锁（utimesSync 拨旧 mtime ≥5min）接管成功；锁内
   assert.equal(existsSync(lockPath), false);
 });
 
+test("store: LOCK_LOST 后复位持有状态——他人新鲜锁下 acquire 抛错且不删他人锁，删除后可重获", { timeout: 5000 }, (t) => {
+  const dir = makeRoot(t);
+  const lockPath = join(dir, "lock");
+  const a = createStore({ storageRoot: dir, log: silent });
+  a.acquireLock();
+  const otherPayload = JSON.stringify({ pid: 888888, token: "other", at: Date.now() });
+  writeFileSync(lockPath, otherPayload);
+  assert.throws(() => a.touchLock(), (error) => error?.code === "LOCK_LOST");
+  // 他人锁仍新鲜：必须完整走竞争流程并抛错（lockHeld 未复位会直接 return 假接管）
+  assert.throws(() => a.acquireLock(), /锁/);
+  assert.equal(readFileSync(lockPath, "utf8"), otherPayload, "acquire 失败不得改动他人锁文件");
+  a.close();
+  assert.equal(existsSync(lockPath), true, "close 不删他人锁");
+  assert.equal(readFileSync(lockPath, "utf8"), otherPayload, "close 不改动他人锁文件");
+
+  // 他人锁释放后：重新 O_EXCL 拿到锁，payload 含 pid 与实例 token
+  rmSync(lockPath);
+  a.acquireLock();
+  const payload = JSON.parse(readFileSync(lockPath, "utf8"));
+  assert.equal(payload.pid, process.pid);
+  assert.equal(typeof payload.token, "string");
+  assert.ok(payload.token.length > 0 && payload.token !== "other", "重建的锁写入本实例 token");
+  assert.equal(typeof payload.at, "number");
+  // touchLock 正常续期：拨旧后 touch 把 mtime 拨回当前
+  const stale = new Date(Date.now() - 60 * 1000);
+  utimesSync(lockPath, stale, stale);
+  a.touchLock();
+  assert.ok(statSync(lockPath).mtimeMs > stale.getTime() + 30 * 1000, "touchLock 续期生效");
+  a.close();
+  assert.equal(existsSync(lockPath), false, "token 匹配时 close 删除锁");
+});
+
+test("store: 锁文件丢失（ENOENT）时 touchLock 抛 LOCK_LOST 并复位，acquireLock 重新 O_EXCL 获锁", { timeout: 5000 }, (t) => {
+  const dir = makeRoot(t);
+  const lockPath = join(dir, "lock");
+  const a = createStore({ storageRoot: dir, log: silent });
+  a.acquireLock();
+  const first = JSON.parse(readFileSync(lockPath, "utf8"));
+
+  rmSync(lockPath);
+  assert.throws(() => a.touchLock(), (error) => error?.code === "LOCK_LOST");
+  // 持有状态已复位：重新走 O_EXCL 拿锁，而不是被误当已持有直接返回（锁文件仍不存在）
+  a.acquireLock();
+  assert.equal(existsSync(lockPath), true);
+  const payload = JSON.parse(readFileSync(lockPath, "utf8"));
+  assert.equal(payload.pid, process.pid);
+  assert.equal(payload.token, first.token, "重建锁写入本实例 token");
+  assert.equal(typeof payload.at, "number");
+
+  // 重新获锁后 touchLock 正常续期
+  const stale = new Date(Date.now() - 60 * 1000);
+  utimesSync(lockPath, stale, stale);
+  a.touchLock();
+  assert.ok(statSync(lockPath).mtimeMs > stale.getTime() + 30 * 1000, "touchLock 续期生效");
+  a.close();
+  assert.equal(existsSync(lockPath), false, "token 匹配时 close 删除锁");
+});
+
+test("store: 锁文件为空/损坏 JSON 时 touchLock 抛 LOCK_LOST 并复位，他人新鲜锁下 acquire 抛错、删除后可重获", { timeout: 5000 }, (t) => {
+  for (const bad of ["", "{bad"]) {
+    const dir = makeRoot(t);
+    const lockPath = join(dir, "lock");
+    const a = createStore({ storageRoot: dir, log: silent });
+    a.acquireLock();
+    writeFileSync(lockPath, bad);
+    assert.throws(
+      () => a.touchLock(),
+      (error) => error?.code === "LOCK_LOST",
+      `锁内容 ${JSON.stringify(bad)}：读取/解析失败按锁丢失抛出 LOCK_LOST`,
+    );
+    // 持有状态已复位：换成他人新鲜有效锁后 acquire 必须完整走竞争并抛错（残留 lockHeld 会直接 return 假接管）
+    const otherPayload = JSON.stringify({ pid: 999999, token: "other", at: Date.now() });
+    writeFileSync(lockPath, otherPayload);
+    assert.throws(() => a.acquireLock(), /锁/, "他人新鲜锁下 acquire 必须抛错");
+    assert.equal(readFileSync(lockPath, "utf8"), otherPayload, "acquire 失败不得改动他人锁文件");
+    a.close();
+    assert.equal(existsSync(lockPath), true, "close 不删他人锁");
+    assert.equal(readFileSync(lockPath, "utf8"), otherPayload, "close 不改动他人锁文件");
+    // 他人锁释放后：重新 O_EXCL 拿到锁并写入本实例 token
+    rmSync(lockPath);
+    a.acquireLock();
+    const payload = JSON.parse(readFileSync(lockPath, "utf8"));
+    assert.equal(payload.pid, process.pid);
+    assert.notEqual(payload.token, "other", "重建的锁写入本实例 token");
+    a.close();
+    assert.equal(existsSync(lockPath), false, "本实例的锁正常释放");
+  }
+});
+
+test("store: 陈旧他人锁（mtime ≥5min）由 acquireLock rm 后重建接管", { timeout: 5000 }, (t) => {
+  const dir = makeRoot(t);
+  const lockPath = join(dir, "lock");
+  writeFileSync(lockPath, JSON.stringify({ pid: 888888, token: "other", at: Date.now() }));
+  const stale = new Date(Date.now() - 6 * 60 * 1000);
+  utimesSync(lockPath, stale, stale);
+  const a = createStore({ storageRoot: dir, log: silent });
+  a.acquireLock();
+  const payload = JSON.parse(readFileSync(lockPath, "utf8"));
+  assert.equal(payload.pid, process.pid);
+  assert.notEqual(payload.token, "other", "陈旧接管写入本实例 token");
+  a.close();
+  assert.equal(existsSync(lockPath), false);
+});
+
+test("store: 同进程同 pid 的两个 store——token 不同即非本实例锁，touchLock 抛 LOCK_LOST，close 不删", { timeout: 5000 }, (t) => {
+  const dir = makeRoot(t);
+  const lockPath = join(dir, "lock");
+  const a = createStore({ storageRoot: dir, log: silent });
+  const b = createStore({ storageRoot: dir, log: silent });
+  a.acquireLock();
+  const stale = new Date(Date.now() - 6 * 60 * 1000);
+  utimesSync(lockPath, stale, stale);
+  b.acquireLock(); // 同 pid 的另一实例陈旧接管
+  const bPayload = readFileSync(lockPath, "utf8");
+  assert.throws(() => a.touchLock(), (error) => error?.code === "LOCK_LOST");
+  a.close();
+  assert.equal(existsSync(lockPath), true, "a 不删 b 的锁");
+  assert.equal(readFileSync(lockPath, "utf8"), bPayload, "b 的锁 payload 原样保留");
+  b.close();
+  assert.equal(existsSync(lockPath), false);
+});
+
 test("store: writeDaily 原子写读回一致；listDailyDates 排序且过滤 tmp；坏缓存按 null 降级", { timeout: 5000 }, (t) => {
   const dir = makeRoot(t);
   const log = captureLog();
@@ -135,7 +258,7 @@ test("store: writeDaily 原子写读回一致；listDailyDates 排序且过滤 t
   assert.deepEqual(store.readDaily("2026-10-03").byModel, { "deepseek/deepseek-chat": { samples: 1 } }); // 覆盖写生效
 
   mkdirSync(join(dir, "daily"), { recursive: true });
-  writeFileSync(join(dir, "daily", "2026-09-01.json.999.tmp"), "{}"); // 崩溃遗留的 tmp 文件不得进入列表
+  writeFileSync(join(dir, "daily", "2026-09-01.json.999.tmp"), "{}"); // 崩溃残留 tmp 不得进列表
   assert.deepEqual(store.listDailyDates(), ["2026-10-02", "2026-10-03"]);
 
   writeFileSync(join(dir, "daily", "2026-10-01.json"), "{oops");
@@ -143,15 +266,13 @@ test("store: writeDaily 原子写读回一致；listDailyDates 排序且过滤 t
   assert.equal(log.calls.warn.length, 1); // 但必须留痕
 });
 
-test("store: hasAnyRecords 与回填游标读写", { timeout: 5000 }, (t) => {
+test("store: 回填游标读写", { timeout: 5000 }, (t) => {
   const dir = makeRoot(t);
   const store = createStore({ storageRoot: dir, log: silent });
-  assert.equal(store.hasAnyRecords(), false); // 目录尚不存在
-  assert.deepEqual(store.readAllRecords(), []); // 无记录读=空数组，不抛错
+  assert.deepEqual(store.readAllRecords(), []); // 无记录读=空数组，不炸
   assert.equal(store.readBackfillMarker(), null);
 
   store.append(record(new Date(2026, 9, 3, 9, 0).getTime()));
-  assert.equal(store.hasAnyRecords(), true);
   // v2 形状：read 给缺省 watermarks 补空对象；round-trip 保留 done 与 watermarks
   store.writeBackfillMarker({ done: ["sid-1"] });
   assert.deepEqual(store.readBackfillMarker(), { done: ["sid-1"], watermarks: {} });
@@ -168,7 +289,7 @@ test("store: 写失败纪律——首条 warn 丢弃，连续第 10 条升 error
   const store = createStore({ storageRoot: join(blocker, "usage"), log });
 
   for (let i = 0; i < 9; i += 1) store.append(record(new Date(2020, 0, 1).getTime()));
-  assert.equal(log.calls.warn.length, 1); // 仅首条记 warn，后续同类告警静默
+  assert.equal(log.calls.warn.length, 1); // 只有首条 warn，不刷屏
   assert.equal(log.calls.error.length, 0);
 
   store.append(record(new Date(2020, 0, 1).getTime())); // 第 10 条
